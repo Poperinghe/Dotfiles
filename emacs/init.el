@@ -123,8 +123,8 @@
   :config (mood-line-mode 1))
 
 ;; Transparency and blur live in early-init.el.
-(use-package base16-theme
-  :config (load-theme 'base16-grayscale-dark t))
+(use-package doric-themes
+  :config (load-theme 'doric-obsidian t))
 
 ;;; Completion
 
