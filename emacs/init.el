@@ -40,6 +40,8 @@
   (truncate-lines t)
   (ring-bell-function 'ignore)
   (display-line-numbers-type 'relative)
+  (tab-always-indent 'complete)                 ; TAB indents, then completes
+  (text-mode-ispell-word-completion nil)        ; no dictionary words in completion
   :config
   (fringe-mode 5)
   (tab-bar-mode -1)
@@ -106,9 +108,12 @@
   "M-m"   nil
   "M-,"   nil
   "M-."   nil
-  "M-/"   nil
+  "M-/"   nil)
 
-  ;; scrolling
+;; Scrolling: normal/visual only, so C-j/C-k move through completion
+;; lists (corfu, vertico) while typing.
+(general-def
+  :keymaps 'override :states '(normal visual motion)
   "C-k"   'my/scroll-up-5
   "C-j"   'my/scroll-down-5)
 
@@ -117,36 +122,9 @@
 (use-package mood-line
   :config (mood-line-mode 1))
 
-;; Theme + transparency follow macOS light/dark (blur lives in early-init.el).
-;; :defer t -- load-theme pulls in the theme files on demand.
-(use-package base16-theme :defer t)
-(use-package doric-themes :defer t)
-
-(defvar my/appearance-themes
-  '((dark  base16-grayscale-dark 0.5)
-    (light doric-light           0.3))
-  "Theme and `alpha-background' to use for each macOS appearance.")
-
-(defun my/apply-system-appearance (&optional appearance)
-  "Switch theme and transparency to match macOS APPEARANCE (`dark' or `light').
-With no argument (or interactively) use the current system appearance."
-  (interactive)
-  (pcase-let* ((appearance (or appearance
-                               (bound-and-true-p ns-system-appearance)
-                               'dark))
-               (`(,theme ,alpha) (alist-get appearance my/appearance-themes)))
-    (when theme
-      ;; Skip the reload when the right theme is already active.
-      (unless (equal custom-enabled-themes (list theme))
-        (mapc #'disable-theme custom-enabled-themes)
-        (load-theme theme t))
-      ;; Every frame, plus `default-frame-alist' so new frames match.
-      (modify-all-frames-parameters `((alpha-background . ,alpha))))))
-
-(add-hook 'ns-system-appearance-change-functions #'my/apply-system-appearance)
-;; The hook also fires once at startup, but that can happen before this
-;; file has added it -- so apply the current appearance explicitly too.
-(my/apply-system-appearance)
+;; Transparency and blur live in early-init.el.
+(use-package base16-theme
+  :config (load-theme 'base16-grayscale-dark t))
 
 ;;; Completion
 
@@ -157,10 +135,27 @@ With no argument (or interactively) use the current system appearance."
             "C-k" 'vertico-previous))
 
 (use-package orderless
-  :custom (completion-styles '(orderless basic)))
+  :custom
+  (completion-styles '(orderless basic))
+  ;; Eglot sets its own style (flex); use orderless there too.
+  (completion-category-overrides '((eglot (styles orderless))
+                                   (eglot-capf (styles orderless)))))
 
 (use-package marginalia
   :init (marginalia-mode 1))
+
+;; In-buffer completion popup (fed by eglot in code buffers).
+;; C-j/C-k move through it (evil-collection), RET/TAB insert, ESC quits.
+(use-package corfu
+  :custom
+  (corfu-auto t)                      ; pop up while typing, like company
+  (corfu-auto-delay 0.2)
+  (corfu-auto-prefix 2)
+  (corfu-cycle t)
+  (corfu-popupinfo-delay '(0.5 . 0.2)) ; docs next to the popup
+  :init
+  (global-corfu-mode 1)
+  (corfu-popupinfo-mode 1))
 
 ;;; Tools
 
@@ -213,13 +208,41 @@ With no argument (or interactively) use the current system appearance."
 
 ;;; Languages
 
+;; Tree-sitter versions of the C modes.  Emacs 31 offers to download and
+;; build a missing grammar the first time you open a file.
+(use-package treesit
+  :ensure nil
+  :custom
+  (treesit-auto-install-grammar 'ask)
+  (treesit-enabled-modes '(c-ts-mode c++-ts-mode c-or-c++-ts-mode)))
+
+;; LSP: clangd for C/C++.  Gives completion (via corfu), errors as you
+;; type (flymake), go to definition (xref), rename, format, code actions.
+(use-package eglot
+  :ensure nil
+  :hook ((c-ts-mode c++-ts-mode c-mode c++-mode) . eglot-ensure)
+  :custom
+  (eglot-autoshutdown t)                          ; stop clangd with the last buffer
+  (eglot-events-buffer-config '(:size 0 :format full)) ; no event log: faster
+  :general
+  ;; Action bar for any buffer with a language server.
+  (my/mode-keys :definer 'minor-mode :keymaps 'eglot--managed-mode
+   "M-n" 'flymake-goto-next-error
+   "M-m" 'flymake-goto-prev-error
+   "M-," 'xref-go-back
+   "M-." 'xref-find-definitions
+   "M-/" 'eglot-code-actions)
+  (my/leader
+   "cr" 'eglot-rename
+   "cf" 'eglot-format
+   "cu" 'xref-find-references
+   "cd" 'flymake-show-buffer-diagnostics))
+
 (use-package elisp-mode
   :ensure nil
   :hook (emacs-lisp-mode . outline-minor-mode))
 
 (use-package haskell-mode :defer t)
-
-(use-package markdown-mode :defer t)
 
 ;;; Personal
 
