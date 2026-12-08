@@ -232,18 +232,7 @@ With no argument (or interactively) use the current system appearance."
   (interactive)
   (find-file (concat user-emacs-directory "init.el")))
 
-(defun today ()
-  "Open (and create if needed) today's org note in ~/Desktop/_/."
-  (interactive)
-  (let* ((dir "~/Desktop/_/")
-         (file (expand-file-name (format-time-string "%Y-%m-%d.org") dir)))
-    (make-directory dir t)
-    (find-file file)
-    (when (= (buffer-size) 0)
-      (insert "#+title: " (format-time-string "%A, %B %-d, %Y") "\n\n"))))
-
 (my/leader
-  "j"  'today
   "k"  'my/eval-line
   "l"  'display-line-numbers-mode
   "ff" 'find-file
